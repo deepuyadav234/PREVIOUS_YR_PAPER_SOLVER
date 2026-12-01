@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Question Paper Practice & Solver</title>
+<style>
+  :root { --bg:#f5f3ee; --panel:#fff; --text:#222; --muted:#6a665d; --border:#d9d4c7; --accent:#7c3aed; --acc-t:#fff;
+          --ok:#15803d; --ok-bg:#dcfce7; --bad:#b91c1c; --bad-bg:#fee2e2; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#16151a; --panel:#211f27; --text:#eeeaf4; --muted:#a29cb0; --border:#3a3744; --accent:#a78bfa; --acc-t:#1a1030;
+            --ok:#4ade80; --ok-bg:#12351f; --bad:#f87171; --bad-bg:#401818; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:"Segoe UI",system-ui,sans-serif; }
+  .wrap { max-width:860px; margin:0 auto; padding:20px 16px 60px; }
+  header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px; }
+  h1 { margin:0; font-size:24px; } h2 { margin:0 0 12px; font-size:18px; }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:18px; margin-bottom:16px; }
+  .tabs { display:flex; gap:6px; margin-bottom:14px; flex-wrap:wrap; }
+  button { padding:9px 15px; border-radius:8px; border:0; cursor:pointer; font-size:14px; background:var(--accent); color:var(--acc-t); }
+  button.ghost { background:transparent; color:var(--text); border:1px solid var(--border); }
+  button.ghost.on { background:var(--accent); color:var(--acc-t); border-color:var(--accent); }
+  button.danger { background:transparent; color:var(--bad); border:1px solid var(--bad); }
+  button.sm { padding:4px 9px; font-size:12px; }
+  button:disabled { opacity:.5; cursor:default; }
+  :focus-visible { outline:3px solid #f59e0b; outline-offset:2px; }
+  label { display:block; font-size:13px; color:var(--muted); margin-top:10px; }
+  input,select,textarea { width:100%; margin-top:5px; padding:9px 10px; border-radius:8px; border:1px solid var(--border);
+                          background:transparent; color:var(--text); font:inherit; font-size:15px; }
+  textarea { min-height:130px; resize:vertical; }
+  .row { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; }
+  .meta { color:var(--muted); font-size:13px; margin-bottom:8px; }
+  .qtext { font-size:18px; line-height:1.5; white-space:pre-wrap; margin:6px 0 14px; }
+  .opt { display:block; width:100%; text-align:left; margin-bottom:8px; background:transparent; color:var(--text); border:1px solid var(--border); }
+  .opt.right { background:var(--ok-bg); border-color:var(--ok); color:var(--ok); }
+  .opt.wrong { background:var(--bad-bg); border-color:var(--bad); color:var(--bad); }
+  .sol { background:var(--bg); border-left:4px solid var(--accent); padding:12px 14px; border-radius:6px; white-space:pre-wrap; line-height:1.55; margin:12px 0; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  .bar { height:6px; background:var(--border); border-radius:99px; overflow:hidden; margin-bottom:12px; }
+  .bar i { display:block; height:100%; background:var(--accent); }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  td,th { padding:8px 6px; border-bottom:1px solid var(--border); text-align:left; vertical-align:top; }
+  .muted { color:var(--muted); font-size:14px; }
+  #toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:var(--text); color:var(--bg);
+           padding:10px 18px; border-radius:8px; opacity:0; transition:opacity .2s; pointer-events:none; font-size:14px; }
+  #toast.show { opacity:1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>Question paper practice</h1><button class="ghost" data-act="settings">AI settings</button></header>
+  <div id="app"></div>
+</div>
+<div id="toast" role="status"></div>
+
+<script>
+  const $app = document.getElementById("app");
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const uid = () => Math.random().toString(36).slice(2, 9);
+  const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
+  function toast(m) { const t = document.getElementById("toast"); t.textContent = m; t.classList.add("show");
+    clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2400); }
+
+  /* Sample questions written for practice; replace/add your own past-paper questions in the Bank tab */
+  const SAMPLE = [
+    { subject:"Maths", year:"2023", type:"mcq", marks:1, text:"What is the derivative of x² sin x?",
+      options:["2x cos x","2x sin x + x² cos x","x² cos x","2x sin x − x² cos x"], answer:1,
+      solution:"Use the product rule: d(uv) = u'v + uv'.\nu = x², v = sin x, so the derivative is 2x sin x + x² cos x." },
+    { subject:"Maths", year:"2022", type:"written", marks:5, text:"Evaluate ∫ x eˣ dx.", options:[], answer:null,
+      solution:"Integrate by parts with u = x and dv = eˣ dx.\n∫ x eˣ dx = x eˣ − ∫ eˣ dx = x eˣ − eˣ + C = eˣ(x − 1) + C." },
+    { subject:"Maths", year:"2024", type:"mcq", marks:1, text:"Find the determinant of the matrix [[2, 3], [1, 4]].",
+      options:["5","11","8","−5"], answer:0, solution:"det = (2)(4) − (3)(1) = 8 − 3 = 5." },
+    { subject:"Physics", year:"2023", type:"mcq", marks:1, text:"What is the SI unit of impulse?",
+      options:["N","N·s","J","kg·m/s²"], answer:1, solution:"Impulse = force × time, so the unit is N·s (equal to kg·m/s)." },
+    { subject:"Physics", year:"2022", type:"written", marks:4,
+      text:"A car starts from rest and accelerates uniformly at 2 m/s² for 10 s. Find its final speed and the distance covered.", options:[], answer:null,
+      solution:"u = 0, a = 2 m/s², t = 10 s.\nFinal speed v = u + at = 0 + 2 × 10 = 20 m/s.\nDistance s = ut + ½at² = ½ × 2 × 100 = 100 m." },
+    { subject:"Physics", year:"2024", type:"mcq", marks:1, text:"A concave mirror has a radius of curvature of 40 cm. What is its focal length?",
+      options:["10 cm","20 cm","40 cm","80 cm"], answer:1, solution:"f = R/2 = 40/2 = 20 cm." },
+    { subject:"Computer Science", year:"2023", type:"mcq", marks:1, text:"What is the time complexity of binary search on a sorted array of n elements?",
+      options:["O(n)","O(n log n)","O(log n)","O(1)"], answer:2, solution:"Each step halves the search range, so about log₂ n steps are needed: O(log n)." },
+    { subject:"Computer Science", year:"2022", type:"written", marks:5, text:"Differentiate between a stack and a queue.", options:[], answer:null,
+      solution:"Stack: LIFO (last in, first out). Insertion and removal happen at one end, the top. Operations: push, pop, peek. Used for function calls, undo and expression evaluation.\nQueue: FIFO (first in, first out). Insertion at the rear, removal at the front. Operations: enqueue, dequeue. Used for scheduling, buffering and BFS." },
+    { subject:"Computer Science", year:"2024", type:"mcq", marks:1, text:"Which data structure follows the LIFO principle?",
+      options:["Queue","Stack","Linked list","Heap"], answer:1, solution:"A stack removes the most recently added element first (last in, first out)." }
+  ].map(q => ({ id:uid(), ...q }));
+
+  let bank = load("qp_bank", null);
+  if (!bank) { bank = SAMPLE; store("qp_bank", bank); }
+  let cfg = load("qp_cfg", { key:"", model:"claude-sonnet-5-5" });
+  const ui = { tab:"practice", session:null, f:{ subject:"", year:"", type:"", n:5 },
+               solverText:"", solverOut:"", busy:false, showSettings:false, genOut:"" };
+
+  /* ---------- Claude API (optional, needs your own key) ---------- */
+  async function askClaude(system, user, max = 1500) {
+    if (!cfg.key) throw new Error("Add your API key under AI settings first.");
+    const r = await fetch("https://api.anthropic.com/v1/messages", {
+      method:"POST",
+      headers:{ "content-type":"application/json", "x-api-key":cfg.key, "anthropic-version":"2023-06-01",
+                "anthropic-dangerous-direct-browser-access":"true" },
+      body: JSON.stringify({ model:cfg.model, max_tokens:max, system, messages:[{ role:"user", content:user }] })
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error?.message || "Request failed (" + r.status + ")");
+    return d.content.filter(b => b.type === "text").map(b => b.text).join("\n");
+  }
+
+  /* ---------- Views ---------- */
+  function render() {
+    const tabs = [["practice","Practice"],["solver","Solver"],["bank","Question bank"]];
+    $app.innerHTML = `
+      ${ui.showSettings ? settingsView() : ""}
+      <div class="tabs">${tabs.map(([k,l]) => `<button class="ghost ${ui.tab === k ? "on" : ""}" data-act="tab" data-v="${k}">${l}</button>`).join("")}</div>
+      ${ui.tab === "practice" ? practiceView() : ui.tab === "solver" ? solverView() : bankView()}`;
+  }
+
+  function settingsView() {
+    return `<form class="card" data-form="settings"><h2>AI settings</h2>
+      <p class="muted">Used only by the Solver and the question generator. Your key is saved in this browser and sent only to Anthropic. Don't share this file after entering a key.</p>
+      <div class="row"><label>API key<input name="key" type="password" value="${esc(cfg.key)}" placeholder="sk-ant-..."></label>
+      <label>Model<input name="model" value="${esc(cfg.model)}"></label></div>
+      <div class="actions"><button>Save</button></div></form>`;
+  }
+
+  function practiceView() {
+    const s = ui.session;
+    if (!s) {
+      const uniq = (k) => [...new Set(bank.map(q => q[k]))].sort();
+      const opt = (k, v) => `<option value="${esc(v)}" ${ui.f[k] === v ? "selected" : ""}>${esc(v)}</option>`;
+      return `<form class="card" data-form="start"><h2>Get questions</h2>
+        <div class="row">
+          <label>Subject<select name="subject"><option value="">All</option>${uniq("subject").map(v => opt("subject", v)).join("")}</select></label>
+          <label>Year<select name="year"><option value="">All</option>${uniq("year").map(v => opt("year", v)).join("")}</select></label>
+          <label>Type<select name="type"><option value="">All</option><option value="mcq" ${ui.f.type === "mcq" ? "selected" : ""}>MCQ</option><option value="written" ${ui.f.type === "written" ? "selected" : ""}>Written</option></select></label>
+          <label>How many<input name="n" type="number" min="1" max="50" value="${ui.f.n}"></label>
+        </div>
+        <p class="muted">${bank.length} questions in your bank.</p>
+        <div class="actions"><button>Start practice</button></div></form>`;
+    }
+    if (s.i >= s.list.length) {
+      const score = s.results.filter(Boolean).length;
+      const missed = s.list.filter((_, i) => !s.results[i]);
+      return `<div class="card"><h2>Done: ${score} of ${s.list.length} correct</h2>
+        ${missed.length ? `<p class="muted">Revise these:</p>` + missed.map(q => `<div class="sol"><b>${esc(q.text)}</b>\n\n${esc(q.solution)}</div>`).join("")
+                        : `<p>Perfect session. Nothing to revise.</p>`}
+        <div class="actions"><button data-act="end">New session</button></div></div>`;
+    }
+    const q = s.list[s.i];
+    let body;
+    if (q.type === "mcq") {
+      body = q.options.map((o, i) => {
+        let cls = "";
+        if (s.answered) cls = i === q.answer ? "right" : i === s.picked ? "wrong" : "";
+        return `<button class="opt ${cls}" data-act="opt" data-i="${i}" ${s.answered ? "disabled" : ""}>${"ABCD"[i] || i + 1}. ${esc(o)}</button>`;
+      }).join("");
+    } else {
+      body = s.revealed ? "" : `<div class="actions"><button data-act="reveal">Show solution</button></div>`;
+    }
+    const showSol = q.type === "mcq" ? s.answered : s.revealed;
+    return `<div class="card"><div class="bar"><i style="width:${s.i / s.list.length * 100}%"></i></div>
+      <div class="meta">Question ${s.i + 1} of ${s.list.length} · ${esc(q.subject)} · ${esc(q.year)} · ${q.marks} mark${q.marks > 1 ? "s" : ""}</div>
+      <div class="qtext">${esc(q.text)}</div>${body}
+      ${showSol ? `<div class="sol">${esc(q.solution)}</div>` : ""}
+      ${q.type === "written" && s.revealed && !s.answered ? `<div class="actions"><button data-act="self" data-v="1">I got it</button><button class="ghost" data-act="self" data-v="0">Need revision</button></div>` : ""}
+      ${s.answered ? `<div class="actions"><button data-act="next">${s.i + 1 === s.list.length ? "Finish" : "Next question"}</button></div>` : ""}
+      <div class="actions"><button class="ghost sm" data-act="end">Quit session</button></div></div>`;
+  }
+
+  function solverView() {
+    return `<div class="card"><h2>Solve a question</h2>
+      <label>Paste any question<textarea id="solverText" placeholder="Type or paste the question here...">${esc(ui.solverText)}</textarea></label>
+      <div class="actions">
+        <button data-act="solve" ${ui.busy ? "disabled" : ""}>${ui.busy ? "Working..." : "Solve with AI"}</button>
+        <button class="ghost" data-act="find">Find in my bank</button></div>
+      ${ui.solverOut ? `<div class="sol">${ui.solverOut}</div>` : ""}</div>`;
+  }
+
+  function bankView() {
+    return `<div class="card"><h2>Add a question</h2>
+      <form data-form="add">
+        <div class="row">
+          <label>Subject<input name="subject" required></label>
+          <label>Year<input name="year" required placeholder="2023"></label>
+          <label>Type<select name="type" id="newType"><option value="mcq">MCQ</option><option value="written">Written</option></select></label>
+          <label>Marks<input name="marks" type="number" min="1" value="1"></label>
+        </div>
+        <label>Question<textarea name="text" required style="min-height:80px"></textarea></label>
+        <div class="row">
+          <label>Options for MCQ (one per line)<textarea name="options" style="min-height:90px"></textarea></label>
+          <label>Correct option number (1, 2, 3...)<input name="answer" type="number" min="1" max="6" value="1"></label>
+        </div>
+        <label>Solution<textarea name="solution" required style="min-height:80px"></textarea></label>
+        <div class="actions"><button>Add to bank</button></div>
+      </form></div>
+      <div class="card"><h2>Generate questions with AI</h2>
+      <form data-form="gen"><div class="row">
+        <label>Subject<input name="subject" required></label><label>Topic<input name="topic" required></label>
+        <label>Year label<input name="year" value="Practice"></label><label>How many<input name="n" type="number" min="1" max="10" value="5"></label></div>
+        <div class="actions"><button ${ui.busy ? "disabled" : ""}>${ui.busy ? "Generating..." : "Generate"}</button></div>
+        ${ui.genOut ? `<p class="muted">${esc(ui.genOut)}</p>` : ""}</form></div>
+      <div class="card"><h2>Bank (${bank.length})</h2>
+      <div class="actions" style="margin:0 0 10px"><button class="ghost sm" data-act="export">Export JSON</button>
+        <label class="ghost" style="margin:0"><button class="ghost sm" data-act="import" type="button">Import JSON</button></label>
+        <input type="file" id="importFile" accept=".json" hidden></div>
+      <div style="overflow-x:auto"><table><thead><tr><th>Subject</th><th>Year</th><th>Type</th><th>Question</th><th></th></tr></thead><tbody>
+      ${bank.map(q => `<tr><td>${esc(q.subject)}</td><td>${esc(q.year)}</td><td>${q.type}</td><td>${esc(q.text.slice(0, 90))}${q.text.length > 90 ? "…" : ""}</td>
+        <td><button class="danger sm" data-act="del" data-id="${q.id}">Delete</button></td></tr>`).join("")}</tbody></table></div></div>`;
+  }
+
+  /* ---------- Events ---------- */
+  document.addEventListener("input", (e) => { if (e.target.id === "solverText") ui.solverText = e.target.value; });
+
+  document.addEventListener("change", (e) => {
+    if (e.target.id !== "importFile" || !e.target.files[0]) return;
+    const rd = new FileReader();
+    rd.onload = () => {
+      try {
+        const arr = JSON.parse(rd.result);
+        if (!Array.isArray(arr)) throw 0;
+        const ok = arr.filter(q => q.text && q.solution && q.subject).map(q => ({ id:uid(), marks:1, year:"", type:"written", options:[], answer:null, ...q }));
+        bank.push(...ok); store("qp_bank", bank); toast(`Imported ${ok.length} questions`); render();
+      } catch (err) { toast("That file isn't a valid question list"); }
+    };
+    rd.readAsText(e.target.files[0]);
+  });
+
+  document.addEventListener("click", async (e) => {
+    const el = e.target.closest("[data-act]");
+    if (!el) return;
+    const a = el.dataset.act, s = ui.session;
+
+    if (a === "tab") ui.tab = el.dataset.v;
+    else if (a === "settings") ui.showSettings = !ui.showSettings;
+    else if (a === "opt") { s.picked = +el.dataset.i; s.answered = true; s.results[s.i] = s.picked === s.list[s.i].answer; }
+    else if (a === "reveal") s.revealed = true;
+    else if (a === "self") { s.results[s.i] = el.dataset.v === "1"; s.answered = true; }
+    else if (a === "next") { s.i++; s.picked = null; s.answered = false; s.revealed = false; }
+    else if (a === "end") ui.session = null;
+    else if (a === "del") { bank = bank.filter(q => q.id !== el.dataset.id); store("qp_bank", bank); }
+    else if (a === "export") {
+      const b = new Blob([JSON.stringify(bank, null, 2)], { type:"application/json" });
+      const l = document.createElement("a"); l.href = URL.createObjectURL(b); l.download = "question-bank.json"; l.click(); URL.revokeObjectURL(l.href); return;
+    }
+    else if (a === "import") { document.getElementById("importFile").click(); return; }
+    else if (a === "find") {
+      const words = new Set(ui.solverText.toLowerCase().match(/[a-z0-9]{3,}/g) || []);
+      const hits = bank.map(q => ({ q, n:(q.text.toLowerCase().match(/[a-z0-9]{3,}/g) || []).filter(w => words.has(w)).length }))
+        .filter(h => h.n > 0).sort((x, y) => y.n - x.n).slice(0, 3);
+      ui.solverOut = hits.length ? hits.map(h => `<b>${esc(h.q.subject)} ${esc(h.q.year)}: ${esc(h.q.text)}</b>\n${esc(h.q.solution)}`).join("\n\n")
+                                 : "No similar question in your bank.";
+    }
+    else if (a === "solve") {
+      if (!ui.solverText.trim()) return toast("Type a question first");
+      ui.busy = true; ui.solverOut = ""; render();
+      try {
+        const out = await askClaude("You are an exam tutor. Solve the question step by step in plain text (no markdown), keep it concise, and state the final answer clearly on the last line.", ui.solverText);
+        ui.solverOut = esc(out);
+      } catch (err) { ui.solverOut = esc(err.message); }
+      ui.busy = false;
+    }
+    render();
+  });
+
+  document.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target, kind = f.dataset.form, d = Object.fromEntries(new FormData(f));
+
+    if (kind === "settings") { cfg = { key:d.key.trim(), model:d.model.trim() || "claude-sonnet-5-5" }; store("qp_cfg", cfg); ui.showSettings = false; toast("Saved"); }
+    else if (kind === "start") {
+      ui.f = { subject:d.subject, year:d.year, type:d.type, n:Math.max(1, +d.n || 5) };
+      const list = bank.filter(q => (!d.subject || q.subject === d.subject) && (!d.year || q.year === d.year) && (!d.type || q.type === d.type))
+        .sort(() => Math.random() - 0.5).slice(0, ui.f.n);
+      if (!list.length) return toast("No questions match those filters");
+      ui.session = { list, i:0, results:[], answered:false, revealed:false, picked:null };
+    }
+    else if (kind === "add") {
+      const options = d.options.split("\n").map(x => x.trim()).filter(Boolean);
+      if (d.type === "mcq" && options.length < 2) return toast("MCQ needs at least 2 options, one per line");
+      bank.push({ id:uid(), subject:d.subject.trim(), year:d.year.trim(), type:d.type, marks:+d.marks || 1, text:d.text.trim(),
+        options:d.type === "mcq" ? options : [], answer:d.type === "mcq" ? Math.min(options.length, Math.max(1, +d.answer)) - 1 : null, solution:d.solution.trim() });
+      store("qp_bank", bank); toast("Question added");
+    }
+    else if (kind === "gen") {
+      ui.busy = true; ui.genOut = ""; render();
+      try {
+        const out = await askClaude("You write exam questions. Reply with only a JSON array, no markdown fences.",
+          `Create ${d.n} exam-style questions for the subject "${d.subject}" on the topic "${d.topic}". Each item: {"type":"mcq" or "written","marks":number,"text":string,"options":[4 strings, mcq only],"answer":index 0-3 (mcq only),"solution":string}. Mix MCQ and written questions.`, 3000);
+        const arr = JSON.parse(out.replace(/```json|```/g, "").trim());
+        const ok = arr.filter(q => q.text && q.solution && (q.type === "written" || (Array.isArray(q.options) && Number.isInteger(q.answer))))
+          .map(q => ({ id:uid(), subject:d.subject.trim(), year:d.year.trim() || "Practice", marks:q.marks || 1, options:[], answer:null, ...q }));
+        bank.push(...ok); store("qp_bank", bank); ui.genOut = `Added ${ok.length} questions to your bank.`;
+      } catch (err) { ui.genOut = "Could not generate: " + err.message; }
+      ui.busy = false;
+    }
+    render();
+  });
+
+  render();
+</script>
+</body>
+</html>
